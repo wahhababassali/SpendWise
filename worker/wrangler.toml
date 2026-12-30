@@ -1,0 +1,12 @@
+name = "spendwise-rates"
+main = "index.ts"
+compatibility_date = "2026-01-01"
+
+[vars]
+# Set both before deploying: your Firebase project id and your Vercel address (no trailing slash).
+FIREBASE_PROJECT_ID = "spendwise-2d297"
+ALLOWED_ORIGIN = ""
+
+# Workers AI, used by /advice. The free plan stops at its daily allowance instead of charging.
+[ai]
+binding = "AI"

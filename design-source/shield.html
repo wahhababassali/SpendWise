@@ -1,0 +1,48 @@
+<meta charset="utf-8"><body style="margin:0;background:transparent">
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from "three";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+const W=1000,H=1000;
+const r=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});
+r.setSize(W,H); r.toneMapping=THREE.ACESFilmicToneMapping; r.toneMappingExposure=1.0; document.body.append(r.domElement);
+const scene=new THREE.Scene();
+scene.environment=new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(),0.02).texture;
+scene.environmentIntensity=0.55;
+const cam=new THREE.PerspectiveCamera(28,1,.1,100); cam.position.set(0,0,17);
+const key=new THREE.DirectionalLight(0xfff0dd,2.4); key.position.set(-5,7,8); scene.add(key);
+const rim=new THREE.DirectionalLight(0xffb84d,3.5); rim.position.set(7,1,-3); scene.add(rim);
+const fill=new THREE.DirectionalLight(0xe83216,1.6); fill.position.set(3,-7,3); scene.add(fill);
+const mat=(color,o={})=>new THREE.MeshPhysicalMaterial({color,metalness:.75,roughness:.22,clearcoat:1,clearcoatRoughness:.08,...o});
+function faceTex(symbol,ink){
+  const c=document.createElement("canvas"); c.width=c.height=512; const x=c.getContext("2d");
+  x.fillStyle=ink?"#ffffff":"#808080"; x.fillRect(0,0,512,512);
+  x.strokeStyle=ink||"#fff"; x.lineWidth=22; x.beginPath(); x.arc(256,256,196,0,7); x.stroke();
+  x.fillStyle=ink||"#fff"; x.font="700 250px 'DejaVu Sans'"; x.textAlign="center"; x.textBaseline="middle"; x.fillText(symbol,256,270);
+  const t=new THREE.CanvasTexture(c); t.anisotropy=8; if(ink) t.colorSpace=THREE.SRGBColorSpace; return t;
+}
+function coin(symbol,color,radius,pos,rot){
+  const g=new THREE.Group(), depth=radius*.26, b=radius*.07;
+  const pts=[new THREE.Vector2(0,-depth/2),new THREE.Vector2(radius-b,-depth/2)];
+  for(let i=0;i<=8;i++){const a=-Math.PI/2+i/8*Math.PI/2; pts.push(new THREE.Vector2(radius-b+Math.cos(a)*b,-depth/2+b+Math.sin(a)*b));}
+  for(let i=0;i<=8;i++){const a=i/8*Math.PI/2; pts.push(new THREE.Vector2(radius-b+Math.cos(a)*b,depth/2-b+Math.sin(a)*b));}
+  pts.push(new THREE.Vector2(0,depth/2));
+  const body=new THREE.Mesh(new THREE.LatheGeometry(pts,96),mat(color)); body.rotation.x=Math.PI/2; g.add(body);
+  const face=new THREE.Mesh(new THREE.CircleGeometry(radius*.86,96),mat(color,{map:faceTex(symbol,"#b98a70"),bumpMap:faceTex(symbol),bumpScale:9,roughness:.28}));
+  face.position.z=depth/2+.004; g.add(face);
+  g.position.set(...pos); g.rotation.set(...rot); scene.add(g);
+}
+
+const sh=new THREE.Shape(); sh.moveTo(0,3.2); sh.bezierCurveTo(1,2.6,2,2.35,2.8,2.3); sh.bezierCurveTo(2.85,-.6,1.8,-2.4,0,-3.3); sh.bezierCurveTo(-1.8,-2.4,-2.85,-.6,-2.8,2.3); sh.bezierCurveTo(-2,2.35,-1,2.6,0,3.2);
+const g=new THREE.ExtrudeGeometry(sh,{depth:.6,bevelEnabled:true,bevelThickness:.3,bevelSize:.26,bevelSegments:12,curveSegments:64}); g.center();
+const s1=new THREE.Mesh(g,mat(0xe83216,{metalness:.45,roughness:.22})); s1.rotation.y=-.35; scene.add(s1);
+const lock=new THREE.Group();
+const b=new THREE.Mesh(new RoundedBoxGeometry(2,1.6,.6,8,.25),mat(0xffc45e)); b.position.y=-.45; lock.add(b);
+const u=new THREE.Mesh(new THREE.TorusGeometry(.66,.19,32,100,Math.PI),mat(0xfff1e2,{metalness:.9})); u.position.y=.55; lock.add(u);
+for(const x of [-.66,.66]){const l=new THREE.Mesh(new THREE.CylinderGeometry(.19,.19,.3,32),mat(0xfff1e2,{metalness:.9})); l.position.set(x,.42,0); lock.add(l);}
+const k=new THREE.Mesh(new THREE.SphereGeometry(.2,32,32),mat(0x3a1a12)); k.position.set(0,-.4,.34); lock.add(k);
+lock.position.set(.35,.05,1.05); lock.rotation.y=-.35; scene.add(lock);
+coin("₵",0xffb84d,.9,[-3.2,-1.6,1],[.3,.6,.2]); coin("$",0xf45b24,.65,[3.2,1.9,0],[-.3,-.6,-.2]);
+r.render(scene,cam); window.done=true;
+</script>

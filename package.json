@@ -1,0 +1,39 @@
+{
+  "name": "spendwise",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "test": "vitest run src worker",
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "build:preview": "tsc && vite build --mode preview",
+    "emulators": "firebase emulators:start --project demo-spendwise",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-spendwise 'vitest run tests'"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@fontsource-variable/onest": "^6.0.1",
+    "@fontsource-variable/source-sans-3": "^6.0.1",
+    "decimal.js": "^10.6.0",
+    "firebase": "^12.19.0",
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.8",
+    "simple-icons": "^16.42.0"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.2",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "firebase-tools": "^16.0.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vite-plugin-singlefile": "^2.3.4",
+    "vitest": "^5.1.2"
+  },
+  "type": "module"
+}

@@ -1,0 +1,156 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Anything not matched below is denied.
+    match /users/{uid} {
+      function mine() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+      function code(c) {
+        return c is string && c.matches('^[A-Z]{3}$');
+      }
+      function safeInt(n) {
+        return n is int && n <= 9007199254740991 && n >= -9007199254740991;
+      }
+      function text(s, min, max) {
+        return s is string && s.size() >= min && s.size() <= max;
+      }
+
+      allow read: if mine();
+      // Set while the owner is deleting their account.
+      function erasing() {
+        return get(/databases/$(database)/documents/users/$(uid)).data.get('deleting', false) == true;
+      }
+
+      allow create, update: if mine()
+        && request.resource.data.keys().hasOnly(['baseCurrency', 'deleting'])
+        && code(request.resource.data.baseCurrency)
+        && request.resource.data.get('deleting', false) is bool;
+      allow delete: if mine() && resource.data.get('deleting', false) == true;
+
+      match /accounts/{id} {
+        function valid(d) {
+          return d.keys().hasOnly(['name', 'kind', 'currency', 'openingMinor', 'archived'])
+            && text(d.name, 1, 60)
+            && d.kind in ['Cash', 'Bank', 'Mobile money']
+            && code(d.currency)
+            && safeInt(d.openingMinor)
+            && d.archived is bool;
+        }
+        allow read: if mine();
+        allow create: if mine() && valid(request.resource.data);
+        // Currency is fixed: changing it would reinterpret every stored amount.
+        allow update: if mine() && valid(request.resource.data)
+          && request.resource.data.currency == resource.data.currency;
+        // Archive instead: rules cannot check for referencing transactions. Delete only with the whole account.
+        allow delete: if mine() && erasing();
+      }
+
+      match /categories/{id} {
+        function valid(d) {
+          return d.keys().hasOnly(['name', 'type', 'archived'])
+            && text(d.name, 1, 40)
+            && d.type in ['expense', 'income']
+            && d.archived is bool;
+        }
+        allow read: if mine();
+        allow create: if mine() && valid(request.resource.data);
+        allow update: if mine() && valid(request.resource.data)
+          && request.resource.data.type == resource.data.type;
+        allow delete: if mine() && erasing();
+      }
+
+      match /transactions/{id} {
+        function account(accountId) {
+          return get(/databases/$(database)/documents/users/$(uid)/accounts/$(accountId)).data;
+        }
+        function category(categoryId) {
+          return get(/databases/$(database)/documents/users/$(uid)/categories/$(categoryId)).data;
+        }
+        function common(d) {
+          return d.type in ['income', 'expense', 'transfer']
+            && d.date is string && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+            && text(d.note, 0, 120)
+            && d.accountId is string
+            && safeInt(d.amountMinor) && d.amountMinor > 0
+            && d.version is int;
+        }
+        // A snapshot the user can see and, for manual entries, typed. Its value is a decimal string.
+        function rate(r, from) {
+          return r.keys().hasOnly(['from', 'to', 'value', 'date', 'source'])
+            && r.from == from && code(r.to)
+            && r.value is string && r.value.matches('^[0-9]{1,12}([.][0-9]{1,12})?$')
+            && r.date is string && r.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+            && text(r.source, 1, 60);
+        }
+        function entry(d) {
+          return d.keys().hasOnly(['type', 'date', 'note', 'accountId', 'amountMinor', 'category', 'version', 'rate'])
+            && account(d.accountId) != null
+            && category(d.category).type == d.type
+            && (!('rate' in d) || rate(d.rate, account(d.accountId).currency));
+        }
+        function transfer(d) {
+          return d.keys().hasOnly(['type', 'date', 'note', 'accountId', 'amountMinor', 'toAccountId', 'toAmountMinor', 'version', 'rate'])
+            && (!('rate' in d) || (rate(d.rate, account(d.accountId).currency) && d.rate.to == account(d.toAccountId).currency))
+            && d.toAccountId != d.accountId
+            && safeInt(d.toAmountMinor) && d.toAmountMinor > 0
+            && (account(d.accountId).currency != account(d.toAccountId).currency
+                || d.amountMinor == d.toAmountMinor);
+        }
+        function valid(d) {
+          return common(d) && (d.type == 'transfer' ? transfer(d) : entry(d));
+        }
+        allow read: if mine();
+        allow create: if mine() && valid(request.resource.data) && request.resource.data.version == 1;
+        // A replayed or stale write carries an old version and is refused.
+        allow update: if mine() && valid(request.resource.data)
+          && request.resource.data.version == resource.data.version + 1;
+        allow delete: if mine();
+      }
+
+      // The document id is the expense category being limited, or "total".
+      match /budgets/{id} {
+        allow read, delete: if mine();
+        allow create, update: if mine()
+          && request.resource.data.keys().hasOnly(['limitMinor', 'currency'])
+          && safeInt(request.resource.data.limitMinor) && request.resource.data.limitMinor > 0
+          && code(request.resource.data.currency)
+          && (id == 'total'
+              || get(/databases/$(database)/documents/users/$(uid)/categories/$(id)).data.type == 'expense');
+      }
+
+      // Repeating entries. They never create transactions by themselves.
+      match /recurring/{id} {
+        function valid(d) {
+          return d.keys().hasOnly(['type', 'accountId', 'category', 'amountMinor', 'note', 'every', 'start', 'count', 'paused'])
+            && d.type in ['income', 'expense']
+            && d.accountId is string
+            && exists(/databases/$(database)/documents/users/$(uid)/accounts/$(d.accountId))
+            && get(/databases/$(database)/documents/users/$(uid)/categories/$(d.category)).data.type == d.type
+            && safeInt(d.amountMinor) && d.amountMinor > 0
+            && text(d.note, 1, 120)
+            && d.every in ['week', 'month', 'year']
+            && d.start is string && d.start.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+            && d.count is int && d.count >= 0
+            && d.paused is bool;
+        }
+        allow read, delete: if mine();
+        allow create, update: if mine() && valid(request.resource.data);
+      }
+
+      match /goals/{id} {
+        function valid(d) {
+          return d.keys().hasOnly(['name', 'accountId', 'targetMinor', 'savedMinor', 'targetDate'])
+            && text(d.name, 1, 60)
+            && d.accountId is string
+            && exists(/databases/$(database)/documents/users/$(uid)/accounts/$(d.accountId))
+            && safeInt(d.targetMinor) && d.targetMinor > 0
+            && safeInt(d.savedMinor) && d.savedMinor >= 0
+            && d.targetDate is string && d.targetDate.matches('^([0-9]{4}-[0-9]{2}-[0-9]{2})?$');
+        }
+        allow read, delete: if mine();
+        allow create, update: if mine() && valid(request.resource.data);
+      }
+    }
+  }
+}
