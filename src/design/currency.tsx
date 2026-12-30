@@ -16,7 +16,7 @@ export function CurrencySelect({ id, value, onChange, disabled }: {
   return (
     <select id={id} className="input" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
       <option value="">Choose a currency</option>
-      {currencies.map((c) => <option key={c} value={c}>{c}, {names.of(c)}</option>)}
+      {currencies.map((c) => <option key={c} value={c}>{c}, {c === "GHS" ? "Ghanaian Cedi" : names.of(c)}</option>)}
     </select>
   );
 }
