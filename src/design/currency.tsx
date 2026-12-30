@@ -1,5 +1,12 @@
 // CLF and UYW use four decimals, which the money module does not support yet.
-export const currencies: string[] = Intl.supportedValuesOf("currency").filter((c) => c !== "CLF" && c !== "UYW");
+const browserCurrencies = typeof Intl.supportedValuesOf === "function"
+  ? Intl.supportedValuesOf("currency")
+  : ["GHS", "USD", "EUR", "GBP", "NGN", "KES", "ZAR", "JPY"];
+
+export const currencies: string[] = [
+  "GHS",
+  ...browserCurrencies.filter((c) => c !== "GHS" && c !== "CLF" && c !== "UYW"),
+];
 
 const names = new Intl.DisplayNames(["en"], { type: "currency" });
 
