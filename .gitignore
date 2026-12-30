@@ -4,3 +4,4 @@ dist-preview/
 .env.local
 .firebase/
 *.log
+.env.production
